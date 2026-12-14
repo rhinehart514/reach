@@ -63,3 +63,7 @@ Live: Bluesky, Mastodon. Simulated: Sandbox (rehearsal and evaluation). Not buil
 `pnpm eval` runs the deterministic reliability suite (20 scenarios, about 3 seconds, free) against the separate `reach_eval` database. It currently passes 20 of 20. `eval/agent-bench` compares a frontier agent with and without Reach on the same tasks, scored by deterministic checks and a blind judge; it costs about $1.50 to $2 a run. Results land in `eval/results/`, and the bugs the suite found (all fixed) are in `eval/FINDINGS.md`. See `eval/README.md`.
 
 The discovery work (directions, which conventional abstractions survive, the market floor) is in `docs/research.md`.
+
+## License
+
+MIT. See `LICENSE`.
