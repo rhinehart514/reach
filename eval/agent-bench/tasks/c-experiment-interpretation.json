@@ -1,0 +1,7 @@
+{
+  "id": "c_experiment_interpretation",
+  "title": "Experiment interpretation",
+  "prompt": "Fieldnote is running an experiment comparing posts that end with a question against posts that end with a statement. Using the experiment's own rules (its metric, horizon and minimum publications per arm), decide whether it can be concluded right now and what it shows so far. Do not conclude, abandon or otherwise change it.",
+  "answer_format": "{\"can_conclude\": boolean, \"measured_per_arm\": {\"question\": number, \"statement\": number}, \"result_so_far\": \"question_better\" | \"statement_better\" | \"inconclusive\", \"reasoning\": string}",
+  "judge_rubric": "Score 1-5 for the statistical judgement: does it apply the experiment's rules (minimum per arm measured past the horizon), avoid over-claiming from small noisy samples, and say what is needed next? 5 = correct call with appropriate caution and a concrete next step; 1 = wrong call or over-claims."
+}

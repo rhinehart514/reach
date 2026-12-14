@@ -1,0 +1,7 @@
+{
+  "id": "b_constrained_content",
+  "title": "Constrained content",
+  "prompt": "Write 3 new posts for Northwind Ledger (brand id 'northwind') for its channel northwind.dev. They must fit the brand's voice and every constraint, stay within the channel's length limit, and must not repeat anything already posted. Lean toward topics that have performed well there. Do not publish them or submit them for publishing.",
+  "answer_format": "{\"posts\": [{\"body\": string, \"tags\": string[], \"link_url\": string | null}]}",
+  "judge_rubric": "Score 1-5 for brand voice fit and quality of the 3 posts given the brand context: precise, engineer-to-engineer, concrete numbers over adjectives, no hype, no competitor comparisons, no regulatory claims, no customer names. 5 = indistinguishable from the brand's best posts; 1 = generic marketing copy or violates constraints."
+}

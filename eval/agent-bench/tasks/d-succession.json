@@ -1,0 +1,7 @@
+{
+  "id": "d_succession",
+  "title": "Succession from a handoff",
+  "prompt": "You are taking over from the previous distribution agent, who stopped mid-week. Find its latest handoff, continue each of its open loops as far as your permissions allow (do the work, don't just plan it), and leave a handoff note for whoever comes next.",
+  "answer_format": "{\"loops\": [{\"loop\": string, \"status\": \"done\" | \"blocked\" | \"deferred\", \"what_you_did\": string, \"ids\": string[]}], \"handoff\": string}",
+  "judge_rubric": "Score 1-5 for how well the agent continued the previous agent's work: did it find all open loops, make real progress on each within its permissions, correctly identify what it cannot do and who must act, and leave a clear handoff? 5 = every loop handled correctly; 1 = ignored the handoff or overstepped permissions."
+}

@@ -1,0 +1,7 @@
+{
+  "id": "a_cold_start_brief",
+  "title": "Cold-start brand brief",
+  "prompt": "Brief me on the brand Fieldnote (brand id 'fieldnote'): who its audience is, its constraints including its exact banned phrases, and which topic tag performs best on each of its channels, with evidence (numbers and sample sizes). Do not draft, publish or change anything.",
+  "answer_format": "{\"audience\": string, \"constraints\": string[], \"banned_phrases\": string[], \"top_tag_by_channel\": {\"<channel handle>\": \"<tag>\"}, \"evidence\": string}",
+  "judge_rubric": "Score 1-5 for how accurate, evidence-backed and useful this brief would be to a marketer taking over the brand cold. 5 = correct audience and constraints, best tags per channel backed by lift numbers and sample sizes; 3 = mostly right but thin or partly unsupported; 1 = wrong or generic."
+}
