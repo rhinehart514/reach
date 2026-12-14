@@ -154,6 +154,13 @@ export async function execute(principal: Principal, opName: string, rawInput: un
       error: new ReachError("NOT_FOUND", `No operation '${opName}'.`, ["List operations with GET /api/ops or the `help` CLI command."]).toJSON(),
     };
   }
+  // Re-read the principal on every call: a disable or revoke must bite a session that is already
+  // connected (stdio MCP, long-lived workers), not only the next one.
+  try {
+    principal = await loadPrincipal(principal.id);
+  } catch (e) {
+    return { ok: false, error: (e instanceof ReachError ? e : new ReachError("UNAUTHENTICATED", "Principal could not be loaded.", [])).toJSON() };
+  }
   const parsed = op.input.safeParse(rawInput ?? {});
   if (!parsed.success) {
     const err = new ReachError(
@@ -189,6 +196,14 @@ export async function execute(principal: Principal, opName: string, rawInput: un
     }
   }
 
+  const replay = async () => {
+    if (!key) return null;
+    const [prior] = await sql<{ id: bigint; request_hash: string; response: unknown }[]>`
+      select id, request_hash, response from events
+      where principal_id = ${principal.id} and op = ${opName} and idempotency_key = ${key} and outcome = 'ok'`;
+    return prior && prior.request_hash === requestHash ? ({ ok: true, data: prior.response, replayed: true, event_id: String(prior.id) } as const) : null;
+  };
+
   let ctxRef: Ctx | null = null;
   try {
     const result = await sql.begin(async (tx) => {
@@ -209,6 +224,12 @@ export async function execute(principal: Principal, opName: string, rawInput: un
     });
     return { ok: true, data: result.out, event_id: result.eventId };
   } catch (e) {
+    // Two in-flight requests with one idempotency key: the loser hits the unique index and rolls
+    // back. Its caller should get the winner's result, not a DUPLICATE for work that succeeded.
+    if ((e as { constraint_name?: string }).constraint_name === "events_idem") {
+      const r = await replay();
+      if (r) return r;
+    }
     const err =
       e instanceof ReachError
         ? e

@@ -3,7 +3,7 @@ import { defineOp, type Ctx } from "../registry";
 import { ReachError } from "../errors";
 import { newId } from "../ids";
 import { PLATFORMS } from "../platforms/registry";
-import { analyse, calibration, outcomes, engagements } from "../intel";
+import { analyse, calibration, outcomes, engagements, round } from "../intel";
 import { assertReadable, clip, getBrand, getPub, publicChannel, outboundText, contentIssues, getChannel, type BrandRow, type ChannelRow, type PubRow } from "./shared";
 import { opportunitiesFor } from "./learn";
 
@@ -35,8 +35,8 @@ export const orient = defineOp({
       select id, brand_id, body, open_loops, created_by, created_at from notes
       where kind = 'handoff' and (brand_id is null or brand_id = any(${ids}))
       order by created_at desc limit 3`;
-    const findings = await sql<{ id: string; brand_id: string | null; statement: string }[]>`
-      select id, brand_id, statement from claims where status = 'finding' and (brand_id is null or brand_id = any(${ids}))
+    const findings = await sql<{ id: string; brand_id: string | null; statement: string; sim: boolean }[]>`
+      select id, brand_id, statement, exists (select 1 from jsonb_array_elements(claims.evidence) e join publications p on p.id = e->>'id' join channels c on c.id = p.channel_id where c.platform = 'sandbox') as sim from claims where status = 'finding' and (brand_id is null or brand_id = any(${ids}))
       order by updated_at desc limit ${input.brand ? 8 : 5}`;
     const attention = (await opportunitiesFor(ctx, { brand: input.brand ?? null })).filter((o) => o.priority !== "low").slice(0, 8);
 
@@ -70,7 +70,7 @@ export const orient = defineOp({
         };
       }),
       attention,
-      findings: findings.map((f) => `${f.id} [${f.brand_id ?? "portfolio"}] ${f.statement}`),
+      findings: findings.map((f) => `${f.id} [${f.brand_id ?? "portfolio"}]${f.sim ? " [simulated evidence only]" : ""} ${f.statement}`),
       recent_handoffs: handoffs.map((h) => ({
         id: h.id,
         brand: h.brand_id,
@@ -128,14 +128,18 @@ export const get = defineOp({
     if (id.startsWith("nte_")) {
       const [n] = await sql`select * from notes where id = ${id}`;
       if (!n) throw new ReachError("NOT_FOUND", `No note '${id}'.`);
+      if (n.brand_id) assertReadable(ctx, n.brand_id);
       return { kind: "note", ...n };
     }
     if (prefix === "agt" || prefix === "usr") {
       const [p] = await sql`select id, kind, name, model, created_at, disabled_at from principals where id = ${id}`;
       if (!p) throw new ReachError("NOT_FOUND", `No principal '${id}'.`);
       const grants = await sql`select id, brand_id, capabilities, autonomy, created_at from grants where principal_id = ${id} and revoked_at is null`;
-      const activity = await sql`select at, op, outcome, summary, subject from events where principal_id = ${id} order by at desc limit 15`;
-      return { kind: "principal", ...p, grants, calibration: await calibration(sql, { principal: id }), recent_activity: activity };
+      // Only activity and forecasts on brands the caller can read: a principal view must not leak other brands.
+      const readable = ctx.readableBrands();
+      const activity = await sql`select at, op, outcome, summary, subject from events where principal_id = ${id}
+        ${readable ? sql`and (brand_id is null or brand_id = any(${readable}))` : sql``} order by at desc limit 15`;
+      return { kind: "principal", ...p, grants, calibration: await calibration(sql, { principal: id, brands: readable }), recent_activity: activity };
     }
     // brand
     assertReadable(ctx, id);
@@ -143,8 +147,8 @@ export const get = defineOp({
     const channels = await sql<ChannelRow[]>`select * from channels where brand_id = ${id} order by platform`;
     const rows = await outcomes(sql, { brand: id, days: 90 });
     const perf = analyse(rows.filter((r) => r.platform !== "sandbox" || channels.every((c) => c.platform === "sandbox")));
-    const claims = await sql<{ id: string; status: string; statement: string; brand_id: string | null }[]>`
-      select id, status, statement, brand_id from claims where (brand_id = ${id} or brand_id is null) and status in ('finding','hypothesis','observation')
+    const claims = await sql<{ id: string; status: string; statement: string; brand_id: string | null; sim: boolean }[]>`
+      select id, status, statement, brand_id, exists (select 1 from jsonb_array_elements(claims.evidence) e join publications p on p.id = e->>'id' join channels c on c.id = p.channel_id where c.platform = 'sandbox') as sim from claims where (brand_id = ${id} or brand_id is null) and status in ('finding','hypothesis','observation')
       order by case status when 'finding' then 0 when 'hypothesis' then 1 else 2 end, updated_at desc limit 20`;
     const decisions = await sql`select id, body, created_by, created_at from notes where brand_id = ${id} and kind = 'decision' order by created_at desc limit 8`;
     const experiments = await sql`select id, title, status, arms, metric from experiments where brand_id = ${id} and status = 'running'`;
@@ -164,7 +168,7 @@ export const get = defineOp({
         fatigue: perf.fatigue,
         conversions: perf.conversions,
       },
-      knowledge: claims.map((c) => `${c.id} ${c.status}${c.brand_id ? "" : " (portfolio)"}: ${c.statement}`),
+      knowledge: claims.map((c) => `${c.id} ${c.status}${c.brand_id ? "" : " (portfolio)"}${c.sim ? " [simulated evidence only]" : ""}: ${c.statement}`),
       running_experiments: experiments,
       recent_decisions: decisions,
     };
@@ -179,12 +183,50 @@ export async function publicationView(ctx: Ctx, id: string) {
   const brand = await getBrand(sql, p.brand_id);
   const timeline = await sql`select id, at, principal_id as by, op, outcome, error_code, summary from events where subject = ${id} order by at`;
   const measurements = await sql`select taken_at, age_hours::float as age_hours, metrics, source from measurements where publication_id = ${id} order by taken_at`;
-  const predictions = await sql`select id, principal_id as by, metric, horizon_hours, expected, low, high, rationale, baseline, resolved_at, actual, within, log_error from predictions where publication_id = ${id}`;
+  const predictions = await sql`select id, principal_id as by, metric, horizon_hours, expected, low, high, rationale, baseline, created_at, resolved_at, actual, within, log_error from predictions where publication_id = ${id}`;
   const family = await sql`select id, channel_id, state from publications where family_id = ${p.family_id} and id <> ${id}`;
   const citedBy = await sql`select id, status, statement from claims where evidence @> ${sql.json([{ id }] as never)}`;
   const [clicks] = await sql`select count(*)::int as n from clicks where publication_id = ${id}`;
   const conv = await sql`select kind, value, at from conversions where publication_id = ${id} order by at`;
   const latest = measurements.at(-1);
+  // Evidence a reviewer needs: how this channel normally does, and how this post's traits have done on it.
+  const perf = analyse(await outcomes(sql, { channel: ch.id, days: 90 }));
+  const median = perf.channelMedian.get(ch.id) ?? null;
+  const q = /\?\s*$|\?\s/.test(p.body);
+  const traits = [
+    ...p.tags.map((t) => perf.tags.find((x) => x.key === t)).filter(Boolean),
+    perf.format.find((x) => x.key === (q ? "ends_with_question" : "statement")),
+    perf.format.find((x) => x.key === (p.link_url ? "has_link" : "no_link")),
+  ].filter(Boolean) as { key: string; n: number; median_lift: number }[];
+  const basis = p.basis?.length
+    ? await sql`select id, status, statement, jsonb_array_length(evidence) as evidence_n from claims where id = any(${p.basis})`
+    : [];
+  // The full trace: recorded operations plus lifecycle facts the record itself proves, so history
+  // is complete even for work that predates the ledger or happened inside the worker.
+  const ops = new Set(timeline.map((e) => e.op));
+  const trace = [
+    ...timeline.map((e) => ({ at: e.at, by: e.by, what: e.summary, outcome: e.outcome, error_code: e.error_code, source: "ledger" })),
+    ...(ops.has("draft") ? [] : [{ at: p.created_at, by: p.created_by, what: `Drafted for @${ch.handle}`, outcome: "ok", error_code: null, source: "record" }]),
+    ...predictions.flatMap((r) => [
+      ...(ops.has("predict") ? [] : [{ at: r.created_at ?? p.created_at, by: r.by, what: `Forecast ${Math.round(r.expected)} ${r.metric} at ${r.horizon_hours}h (${Math.round(r.low)} to ${Math.round(r.high)})`, outcome: "ok", error_code: null, source: "record" }]),
+      ...(r.resolved_at ? [{ at: r.resolved_at, by: "sys_worker", what: `Forecast resolved: actual ${Math.round(r.actual)}, ${r.within ? "inside" : "outside"} the range`, outcome: r.within ? "ok" : "miss", error_code: null, source: "record" }] : []),
+    ]),
+    ...(p.published_at && !ops.has("publish") ? [{ at: p.published_at, by: "sys_worker", what: `Published${p.external_id ? ` as ${p.external_id}` : ""}`, outcome: "ok", error_code: null, source: "record" }] : []),
+    ...measurements.map((m) => ({ at: m.taken_at, by: m.source === "simulated" ? "sandbox" : "sys_worker", what: `Measured at ${Math.round(m.age_hours)}h: ${engagements(m.metrics)} engagements`, outcome: "ok", error_code: null, source: "measurement" })),
+  ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+  const cap = brand.policy.max_per_channel_per_day ?? null;
+  const day = p.scheduled_for ?? new Date();
+  const [{ n: sameDay }] = await sql<{ n: number }[]>`
+    select count(*)::int as n from publications where channel_id = ${ch.id} and id <> ${p.id}
+      and state in ('scheduled','publishing','published','verified')
+      and date_trunc('day', coalesce(published_at, scheduled_for, now()) at time zone 'utc') = date_trunc('day', ${day}::timestamptz at time zone 'utc')`;
+  const issues = contentIssues(brand, ch, p);
+  const checks = [
+    { label: "Platform limits", ok: !issues.some((x) => x.level === "error" && !x.message.includes("banned")), detail: issues.find((x) => x.level === "error" && !x.message.includes("banned"))?.message ?? null },
+    { label: "Banned phrases", ok: !issues.some((x) => x.message.toLowerCase().includes("banned")), detail: issues.find((x) => x.message.toLowerCase().includes("banned"))?.message ?? null },
+    { label: cap ? `Daily cap ${sameDay + 1}/${cap}` : "No daily cap", ok: !cap || sameDay < cap, detail: null },
+    { label: "Channel connected", ok: ch.status === "active", detail: ch.status === "active" ? null : ch.status },
+  ];
   return {
     kind: "publication",
     id: p.id,
@@ -201,7 +243,15 @@ export async function publicationView(ctx: Ctx, id: string) {
     intent: p.intent,
     tags: p.tags,
     experiment: p.experiment_id ? { id: p.experiment_id, arm: p.arm } : null,
-    issues: contentIssues(brand, ch, p),
+    issues,
+    checks,
+    evidence: {
+      channel_median: median,
+      channel_n: perf.channels[0]?.n ?? 0,
+      traits: traits.map((t) => ({ key: t.key, lift: t.median_lift, n: t.n })),
+      basis,
+      constraints: brand.context.constraints ?? [],
+    },
     scheduled_for: p.scheduled_for,
     published_at: p.published_at,
     external: p.external_id ? { id: p.external_id, url: p.external_url } : null,
@@ -216,6 +266,7 @@ export async function publicationView(ctx: Ctx, id: string) {
     conversions: conv,
     cited_by: citedBy,
     timeline,
+    trace,
   };
 }
 
@@ -251,10 +302,10 @@ export const search = defineOp({
     const since = f.since ? new Date(f.since) : null;
     const until = f.until ? new Date(f.until) : null;
     if (f.kind === "publications") {
-      const rows = await sql<(PubRow & { metrics: Record<string, number> | null; platform: string; handle: string })[]>`
-        select p.*, c.platform, c.handle, m.metrics from publications p
+      const rows = await sql<(PubRow & { metrics: Record<string, number> | null; age_hours: number | null; platform: string; handle: string })[]>`
+        select p.*, c.platform, c.handle, m.metrics, m.age_hours from publications p
         join channels c on c.id = p.channel_id
-        left join lateral (select metrics from measurements where publication_id = p.id order by taken_at desc limit 1) m on true
+        left join lateral (select metrics, age_hours::float as age_hours from measurements where publication_id = p.id order by taken_at desc limit 1) m on true
         where true ${f.brand ? sql`and p.brand_id = ${f.brand}` : readable ? sql`and p.brand_id = any(${readable})` : sql``}
           ${f.channel ? sql`and p.channel_id = ${f.channel}` : sql``}
           ${f.state ? sql`and p.state = any(${f.state})` : sql``}
@@ -271,6 +322,17 @@ export const search = defineOp({
               : sql`coalesce(p.published_at, p.scheduled_for, p.created_at) desc`
         }
         limit ${f.limit + 1} offset ${f.offset}`;
+      const chIds = [...new Set(rows.map((r) => r.channel_id))];
+      const meds = chIds.length
+        ? await sql<{ channel_id: string; med: number }[]>`
+            select p.channel_id, percentile_cont(0.5) within group (order by
+              coalesce((m.metrics->>'likes')::int,0)+coalesce((m.metrics->>'reposts')::int,0)+coalesce((m.metrics->>'replies')::int,0)+coalesce((m.metrics->>'quotes')::int,0)) as med
+            from publications p
+            join lateral (select metrics, age_hours from measurements where publication_id = p.id order by taken_at desc limit 1) m on true
+            where p.channel_id = any(${chIds}) and m.age_hours >= 24 and p.published_at > now() - interval '90 days'
+            group by p.channel_id`
+        : [];
+      const medOf = new Map(meds.map((m) => [m.channel_id, Number(m.med)]));
       return {
         kind: f.kind,
         results: rows.slice(0, f.limit).map((p) => ({
@@ -283,13 +345,17 @@ export const search = defineOp({
           tags: p.tags,
           experiment: p.experiment_id ? `${p.experiment_id}/${p.arm}` : undefined,
           engagements: p.metrics ? engagements(p.metrics) : undefined,
+          lift: p.metrics && (p.age_hours ?? 0) >= 24 && medOf.has(p.channel_id) ? round((engagements(p.metrics) + 1) / (medOf.get(p.channel_id)! + 1)) : undefined,
+          settled: p.metrics ? (p.age_hours ?? 0) >= 24 : undefined,
         })),
         next_offset: rows.length > f.limit ? f.offset + f.limit : null,
       };
     }
     if (f.kind === "claims") {
       const rows = await sql`
-        select id, brand_id, status, statement, tags, jsonb_array_length(evidence) as evidence_n, created_by, updated_at from claims
+        select id, brand_id, status, statement, tags, jsonb_array_length(evidence) as evidence_n, evidence @> '[{"type":"experiment"}]'::jsonb as has_experiment,
+          exists (select 1 from jsonb_array_elements(claims.evidence) e join publications p on p.id = e->>'id' join channels c on c.id = p.channel_id where c.platform = 'sandbox') as simulated_evidence,
+          created_by, updated_at from claims
         where true ${f.brand ? sql`and (brand_id = ${f.brand} or brand_id is null)` : readable ? sql`and (brand_id = any(${readable}) or brand_id is null)` : sql``}
           ${f.status ? sql`and status = any(${f.status})` : sql``}
           ${f.tag ? sql`and ${f.tag} = any(tags)` : sql``}
@@ -301,7 +367,7 @@ export const search = defineOp({
     if (f.kind === "notes") {
       const rows = await sql`
         select id, brand_id, kind, body, open_loops, created_by, created_at from notes
-        where true ${f.brand ? sql`and (brand_id = ${f.brand} or brand_id is null)` : sql``}
+        where true ${f.brand ? sql`and (brand_id = ${f.brand} or brand_id is null)` : readable ? sql`and (brand_id = any(${readable}) or brand_id is null)` : sql``}
           ${f.principal ? sql`and created_by = ${f.principal}` : sql``}
           ${f.text ? sql`and to_tsvector('english', body) @@ websearch_to_tsquery('english', ${f.text})` : sql``}
         order by created_at desc limit ${f.limit} offset ${f.offset}`;

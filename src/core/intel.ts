@@ -82,8 +82,8 @@ export async function outcomes(
     where p.state in ('published','verified')
       and p.published_at > now() - make_interval(days => ${days})
       ${f.brand ? sql`and p.brand_id = ${f.brand}` : sql``}
-      ${f.channel ? sql`and p.channel_id = ${f.channel}` : sql``}
       ${f.brands ? sql`and p.brand_id = any(${f.brands})` : sql``}
+      ${f.channel ? sql`and p.channel_id = ${f.channel}` : sql``}
       ${f.ids ? sql`and p.id = any(${f.ids})` : sql``}
     order by p.published_at asc`;
   return rows;
@@ -218,7 +218,7 @@ export function analyse(rows: OutcomeRow[], metric = "engagements") {
 }
 
 /** Prediction track record: interval coverage and accuracy versus the naive channel-median forecast. */
-export async function calibration(sql: Tx, f: { principal?: string; brand?: string | null }) {
+export async function calibration(sql: Tx, f: { principal?: string; brand?: string | null; brands?: string[] | null }) {
   const rows = await sql<
     { principal_id: string; name: string; n: number; coverage: number; median_log_error: number; baseline_median_log_error: number }[]
   >`
@@ -232,6 +232,7 @@ export async function calibration(sql: Tx, f: { principal?: string; brand?: stri
     where pr.resolved_at is not null
       ${f.principal ? sql`and pr.principal_id = ${f.principal}` : sql``}
       ${f.brand ? sql`and p.brand_id = ${f.brand}` : sql``}
+      ${f.brands ? sql`and p.brand_id = any(${f.brands})` : sql``}
     group by pr.principal_id, pp.name
     order by n desc`;
   return rows.map((r) => ({
@@ -250,7 +251,11 @@ export async function calibration(sql: Tx, f: { principal?: string; brand?: stri
 }
 
 /** Two-arm comparison: median lift per arm and a bootstrap interval on the ratio of medians. */
-export function compareArms(values: Record<string, number[]>, seed = 7) {
+/**
+ * Pass raw counts with the default +1 smoothing (zeros are common). Pass already-positive ratios,
+ * such as lifts, with smoothing 0: adding 1 to a ratio near 1 roughly halves its log effect.
+ */
+export function compareArms(values: Record<string, number[]>, seed = 7, smoothing = 1) {
   const arms = Object.keys(values);
   const summary = arms.map((a) => ({ arm: a, n: values[a].length, median: round(median(values[a]), 1), mean: round(values[a].reduce((s, v) => s + v, 0) / Math.max(values[a].length, 1), 1) }));
   if (arms.length !== 2 || arms.some((a) => values[a].length < 2)) return { summary, comparison: null };
@@ -261,11 +266,11 @@ export function compareArms(values: Record<string, number[]>, seed = 7) {
   for (let i = 0; i < 2000; i++) {
     const sa = values[A].map(() => values[A][Math.floor(rand() * values[A].length)]);
     const sb = values[B].map(() => values[B][Math.floor(rand() * values[B].length)]);
-    ratios.push((median(sb) + 1) / (median(sa) + 1));
+    ratios.push((median(sb) + smoothing) / (median(sa) + smoothing));
   }
   const lo = quantile(ratios, 0.05);
   const hi = quantile(ratios, 0.95);
-  const point = (median(values[B]) + 1) / (median(values[A]) + 1);
+  const point = (median(values[B]) + smoothing) / (median(values[A]) + smoothing);
   return {
     summary,
     comparison: {

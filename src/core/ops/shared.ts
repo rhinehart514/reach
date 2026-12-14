@@ -68,6 +68,7 @@ export interface PubRow {
   lease_until: Date | null;
   last_error: Record<string, unknown> | null;
   approved_by: string | null;
+  basis: string[];
   revision: number;
   created_by: string;
   created_at: Date;

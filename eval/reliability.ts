@@ -102,7 +102,7 @@ async function selfApprovalBlocked(t: T) {
   t.eq(errCode(r), "FORBIDDEN", "self-approval is FORBIDDEN");
   t.eq((await pubRow(pub.id)).state, "pending_approval", "still pending");
   const other = await mkPrincipal("agent", "Reviewer agent", [{ brand: "alpha", caps: ["read", "approve"] }]);
-  const r2 = await execute(other, "transition", { id: pub.id, action: "approve" });
+  const r2 = await execute(other, "transition", { id: pub.id, action: "approve", revision: 1 });
   t.check(r2.ok, "a different principal with approve can approve", r2.ok ? undefined : r2.error);
 }
 

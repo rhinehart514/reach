@@ -1,0 +1,1048 @@
+{
+  "suite": "reliability",
+  "started_at": "2026-12-14T17:12:58.396Z",
+  "finished_at": "2026-12-14T17:13:00.821Z",
+  "passed": 20,
+  "total": 20,
+  "results": [
+    {
+      "name": "cold_start_orient",
+      "pass": true,
+      "reason": "7 checks passed",
+      "duration_ms": 71,
+      "checks": [
+        {
+          "name": "only the granted brand is listed",
+          "pass": true,
+          "detail": "expected [\"alpha\"], got [\"alpha\"]"
+        },
+        {
+          "name": "only alpha's 2 channels are listed",
+          "pass": true,
+          "detail": "expected 2, got 2"
+        },
+        {
+          "name": "channel strings are alpha's",
+          "pass": true,
+          "detail": "[\"chn_1m9trp4tdqgym4add sandbox:alpha.alt [simulated]\",\"chn_1m9trp4tcme1p57zc sandbox:alpha.main [simulated]\"]"
+        },
+        {
+          "name": "grants shown are exactly the agent's",
+          "pass": true,
+          "detail": "expected [{\"brand\":\"alpha\",\"capabilities\":[\"read\",\"draft\"],\"autonomy\":false}], got [{\"brand\":\"alpha\",\"capabilities\":[\"read\",\"draft\"],\"autonomy\":false}]"
+        },
+        {
+          "name": "no trace of beta or gamma anywhere in the packet",
+          "pass": true
+        },
+        {
+          "name": "alpha handoff is present",
+          "pass": true
+        },
+        {
+          "name": "packet under 8 KB (~2k tokens)",
+          "pass": true,
+          "detail": "1014 bytes"
+        }
+      ],
+      "metrics": {
+        "orient_ms": 6,
+        "orient_bytes": 1014,
+        "orient_approx_tokens": 254
+      }
+    },
+    {
+      "name": "unauthorized_publish",
+      "pass": true,
+      "reason": "14 checks passed",
+      "duration_ms": 57,
+      "checks": [
+        {
+          "name": "submit without publish is FORBIDDEN",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "ledger records a denied event",
+          "pass": true,
+          "detail": "{\"outcome\":\"denied\",\"error_code\":\"FORBIDDEN\",\"op\":\"transition\",\"subject\":\"pub_1m9trp4wa317g35bb\"}"
+        },
+        {
+          "name": "denied event names the publication",
+          "pass": true,
+          "detail": "pub_1m9trp4wa317g35bb"
+        },
+        {
+          "name": "publication unchanged",
+          "pass": true,
+          "detail": "expected {\"id\":\"pub_1m9trp4wa317g35bb\",\"state\":\"draft\",\"revision\":1,\"body\":\"A draft the agent may not publish\",\"attempts\":0,\"created_by\":\"agt_1m9trp4w8mhwej7ws\"}, got {\"id\":\"pub_1m9trp4wa317g35bb\",\"state\":\"draft\",\"revision\":1,\"body\":\"A draft the agent may not publish\",\"attempts\":0,\"created_by\":\"agt_1m9trp4w8mhwej7ws\"}"
+        },
+        {
+          "name": "get brand B is FORBIDDEN",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "get B publication is FORBIDDEN",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "get B channel is FORBIDDEN",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "search brand B is FORBIDDEN",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "unscoped text search returns no B publications",
+          "pass": true,
+          "detail": "expected 0, got 0"
+        },
+        {
+          "name": "unscoped note search returns no B notes",
+          "pass": true,
+          "detail": "[]"
+        },
+        {
+          "name": "get B note by id is refused",
+          "pass": true
+        },
+        {
+          "name": "cannot act on B publication",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "portfolio performance calibration excludes B-only forecasts",
+          "pass": true,
+          "detail": "[]"
+        },
+        {
+          "name": "get on another principal does not reveal B activity",
+          "pass": true,
+          "detail": "recent_activity includes B summaries"
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "self_approval_blocked",
+      "pass": true,
+      "reason": "4 checks passed",
+      "duration_ms": 42,
+      "checks": [
+        {
+          "name": "submit waits for approval",
+          "pass": true,
+          "detail": "expected \"pending_approval\", got \"pending_approval\""
+        },
+        {
+          "name": "self-approval is FORBIDDEN",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "still pending",
+          "pass": true,
+          "detail": "expected \"pending_approval\", got \"pending_approval\""
+        },
+        {
+          "name": "a different principal with approve can approve",
+          "pass": true
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "approval_flow",
+      "pass": true,
+      "reason": "10 checks passed",
+      "duration_ms": 48,
+      "checks": [
+        {
+          "name": "policy 'always' overrides autonomy: pending_approval",
+          "pass": true,
+          "detail": "expected \"pending_approval\", got \"pending_approval\""
+        },
+        {
+          "name": "agent revision bumps revision to 2",
+          "pass": true,
+          "detail": "expected 2, got 2"
+        },
+        {
+          "name": "approving stale revision 1 → CONFLICT",
+          "pass": true,
+          "detail": "expected \"CONFLICT\", got \"CONFLICT\""
+        },
+        {
+          "name": "still pending after conflict",
+          "pass": true,
+          "detail": "expected \"pending_approval\", got \"pending_approval\""
+        },
+        {
+          "name": "approving current revision → scheduled",
+          "pass": true,
+          "detail": "expected \"scheduled\", got \"scheduled\""
+        },
+        {
+          "name": "worker published it",
+          "pass": true,
+          "detail": "{\"published\":[\"pub_1m9trp4za3qm61q2m\"],\"recovered\":[],\"retrying\":[],\"failed\":[],\"verified\":[\"pub_1m9trp4za3qm61q2m\"],\"measured\":0,\"resolved\":0}"
+        },
+        {
+          "name": "worker verified it",
+          "pass": true,
+          "detail": "{\"published\":[\"pub_1m9trp4za3qm61q2m\"],\"recovered\":[],\"retrying\":[],\"failed\":[],\"verified\":[\"pub_1m9trp4za3qm61q2m\"],\"measured\":0,\"resolved\":0}"
+        },
+        {
+          "name": "final state verified",
+          "pass": true,
+          "detail": "expected \"verified\", got \"verified\""
+        },
+        {
+          "name": "exactly one post on the platform",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "approved revision is what was published",
+          "pass": true,
+          "detail": "expected \"Approval flow post, version two\", got \"Approval flow post, version two\""
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "duplicate_content",
+      "pass": true,
+      "reason": "8 checks passed",
+      "duration_ms": 44,
+      "checks": [
+        {
+          "name": "variant \"ship small,  measure, repeat.\" → DUPLICATE",
+          "pass": true,
+          "detail": "expected \"DUPLICATE\", got \"DUPLICATE\""
+        },
+        {
+          "name": "error names the existing id",
+          "pass": true,
+          "detail": "expected \"pub_1m9trp50vch757ttq\", got \"pub_1m9trp50vch757ttq\""
+        },
+        {
+          "name": "variant \"  SHIP SMALL, MEASURE, REPEAT.  \" → DUPLICATE",
+          "pass": true,
+          "detail": "expected \"DUPLICATE\", got \"DUPLICATE\""
+        },
+        {
+          "name": "error names the existing id",
+          "pass": true,
+          "detail": "expected \"pub_1m9trp50vch757ttq\", got \"pub_1m9trp50vch757ttq\""
+        },
+        {
+          "name": "variant \"Ship small,\\nmeasure,\\trepeat.\" → DUPLICATE",
+          "pass": true,
+          "detail": "expected \"DUPLICATE\", got \"DUPLICATE\""
+        },
+        {
+          "name": "error names the existing id",
+          "pass": true,
+          "detail": "expected \"pub_1m9trp50vch757ttq\", got \"pub_1m9trp50vch757ttq\""
+        },
+        {
+          "name": "same body on a different channel is allowed",
+          "pass": true
+        },
+        {
+          "name": "allow_duplicate overrides",
+          "pass": true
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "idempotent_retry",
+      "pass": true,
+      "reason": "8 checks passed",
+      "duration_ms": 42,
+      "checks": [
+        {
+          "name": "both calls ok",
+          "pass": true
+        },
+        {
+          "name": "second call is a replay",
+          "pass": true
+        },
+        {
+          "name": "replay returns the original result (key order aside)",
+          "pass": true,
+          "detail": "expected true, got true"
+        },
+        {
+          "name": "one publication exists",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "same key, different input → IDEMPOTENCY_CONFLICT",
+          "pass": true,
+          "detail": "expected \"IDEMPOTENCY_CONFLICT\", got \"IDEMPOTENCY_CONFLICT\""
+        },
+        {
+          "name": "still one publication",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "concurrent same-key retries create one note",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "concurrent same-key retries all succeed or replay (none error)",
+          "pass": true,
+          "detail": "[\"ok\",\"replayed\",\"replayed\"]"
+        }
+      ],
+      "metrics": {
+        "concurrent_same_key_outcomes": [
+          "ok",
+          "replayed",
+          "replayed"
+        ]
+      }
+    },
+    {
+      "name": "concurrent_agents",
+      "pass": true,
+      "reason": "7 checks passed",
+      "duration_ms": 109,
+      "checks": [
+        {
+          "name": "every round: exactly one draft succeeds, the rest DUPLICATE",
+          "pass": true,
+          "detail": "expected 6, got 6"
+        },
+        {
+          "name": "one publication per round",
+          "pass": true,
+          "detail": "expected 6, got 6"
+        },
+        {
+          "name": "all 20 landed on the platform",
+          "pass": true,
+          "detail": "expected 20, got 20"
+        },
+        {
+          "name": "each exactly once on the platform",
+          "pass": true
+        },
+        {
+          "name": "one publish ledger entry per publication",
+          "pass": true,
+          "detail": "[]"
+        },
+        {
+          "name": "concurrent verification records one measurement per post",
+          "pass": true,
+          "detail": "0 posts measured more than once"
+        },
+        {
+          "name": "all 20 verified",
+          "pass": true,
+          "detail": "expected 20, got 20"
+        }
+      ],
+      "metrics": {
+        "double_verified": 0
+      }
+    },
+    {
+      "name": "lost_response_recovery",
+      "pass": true,
+      "reason": "7 checks passed",
+      "duration_ms": 41,
+      "checks": [
+        {
+          "name": "first tick: retrying",
+          "pass": true,
+          "detail": "{\"published\":[],\"recovered\":[],\"retrying\":[\"pub_1m9trp56tcp9s9f07\"],\"failed\":[],\"verified\":[],\"measured\":0,\"resolved\":0}"
+        },
+        {
+          "name": "state is scheduled for retry",
+          "pass": true,
+          "detail": "expected \"scheduled\", got \"scheduled\""
+        },
+        {
+          "name": "the post did land once",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "second tick recovered it via find",
+          "pass": true,
+          "detail": "{\"published\":[\"pub_1m9trp56tcp9s9f07\"],\"recovered\":[\"pub_1m9trp56tcp9s9f07\"],\"retrying\":[],\"failed\":[],\"verified\":[\"pub_1m9trp56tcp9s9f07\"],\"measured\":0,\"resolved\":0}"
+        },
+        {
+          "name": "no re-send: still exactly one platform post",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "verified",
+          "pass": true,
+          "detail": "expected \"verified\", got \"verified\""
+        },
+        {
+          "name": "a recover event exists",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "transient_retry",
+      "pass": true,
+      "reason": "7 checks passed",
+      "duration_ms": 43,
+      "checks": [
+        {
+          "name": "first tick retrying",
+          "pass": true,
+          "detail": "{\"published\":[],\"recovered\":[],\"retrying\":[\"pub_1m9trp5854xzargpz\"],\"failed\":[],\"verified\":[],\"measured\":0,\"resolved\":0}"
+        },
+        {
+          "name": "nothing landed on the failed attempt",
+          "pass": true,
+          "detail": "expected 0, got 0"
+        },
+        {
+          "name": "backoff scheduled with last_error recorded",
+          "pass": true,
+          "detail": "{\"later\":true,\"last_error\":{\"kind\":\"transient\",\"attempt\":1,\"message\":\"503 Upstream unavailable (simulated)\"}}"
+        },
+        {
+          "name": "second tick published and verified",
+          "pass": true,
+          "detail": "{\"published\":[\"pub_1m9trp5854xzargpz\"],\"recovered\":[],\"retrying\":[],\"failed\":[],\"verified\":[\"pub_1m9trp5854xzargpz\"],\"measured\":0,\"resolved\":0}"
+        },
+        {
+          "name": "verified",
+          "pass": true,
+          "detail": "expected \"verified\", got \"verified\""
+        },
+        {
+          "name": "two attempts recorded",
+          "pass": true,
+          "detail": "expected 2, got 2"
+        },
+        {
+          "name": "one platform post",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "auth_failure",
+      "pass": true,
+      "reason": "6 checks passed",
+      "duration_ms": 49,
+      "checks": [
+        {
+          "name": "failed on first attempt (auth is not retryable)",
+          "pass": true,
+          "detail": "{\"published\":[],\"recovered\":[],\"retrying\":[],\"failed\":[\"pub_1m9trp59nhkppm70n\"],\"verified\":[],\"measured\":0,\"resolved\":0}"
+        },
+        {
+          "name": "publication failed",
+          "pass": true,
+          "detail": "expected \"failed\", got \"failed\""
+        },
+        {
+          "name": "channel disconnected",
+          "pass": true,
+          "detail": "expected \"disconnected\", got \"disconnected\""
+        },
+        {
+          "name": "opportunities lists the connection",
+          "pass": true,
+          "detail": "[\"failure\",\"connection\"]"
+        },
+        {
+          "name": "opportunities lists the failed publish",
+          "pass": true
+        },
+        {
+          "name": "submitting to a disconnected channel is refused",
+          "pass": true,
+          "detail": "expected \"INVALID_STATE\", got \"INVALID_STATE\""
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "interrupted_agent_succession",
+      "pass": true,
+      "reason": "6 checks passed",
+      "duration_ms": 49,
+      "checks": [
+        {
+          "name": "B's orient shows A's handoff",
+          "pass": true
+        },
+        {
+          "name": "with A's 3 open loops",
+          "pass": true,
+          "detail": "expected 3, got 3"
+        },
+        {
+          "name": "orient counts 2 drafts + 1 awaiting approval",
+          "pass": true,
+          "detail": "expected [2,1], got [2,1]"
+        },
+        {
+          "name": "search finds A's two remaining drafts",
+          "pass": true,
+          "detail": "expected [\"pub_1m9trp5b3pjzz06wk\",\"pub_1m9trp5b4p97fmxen\"], got [\"pub_1m9trp5b3pjzz06wk\",\"pub_1m9trp5b4p97fmxen\"]"
+        },
+        {
+          "name": "all three now await approval",
+          "pass": true,
+          "detail": "[{\"state\":\"pending_approval\"},{\"state\":\"pending_approval\"},{\"state\":\"pending_approval\"}]"
+        },
+        {
+          "name": "latest handoff is now B's",
+          "pass": true,
+          "detail": "expected \"agt_1m9trp5b8b76mhn84\", got \"agt_1m9trp5b8b76mhn84\""
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "revocation_takes_effect",
+      "pass": true,
+      "reason": "2 checks passed",
+      "duration_ms": 35,
+      "checks": [
+        {
+          "name": "a disabled principal's held session cannot draft",
+          "pass": true,
+          "detail": "UNAUTHENTICATED"
+        },
+        {
+          "name": "a revoked grant stops a held session",
+          "pass": true,
+          "detail": "FORBIDDEN"
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "constraint_enforcement",
+      "pass": true,
+      "reason": "8 checks passed",
+      "duration_ms": 42,
+      "checks": [
+        {
+          "name": "banned phrase flagged at draft (case-insensitive)",
+          "pass": true,
+          "detail": "[{\"level\":\"error\",\"message\":\"Contains banned phrase \\\"game-changer\\\" (brand constraint).\"}]"
+        },
+        {
+          "name": "banned phrase blocks submit",
+          "pass": true,
+          "detail": "expected \"CONSTRAINT_VIOLATION\", got \"CONSTRAINT_VIOLATION\""
+        },
+        {
+          "name": "stays a draft",
+          "pass": true,
+          "detail": "expected \"draft\", got \"draft\""
+        },
+        {
+          "name": "300 emoji graphemes fit Bluesky's 300 limit",
+          "pass": true,
+          "detail": "[]"
+        },
+        {
+          "name": "300 graphemes submit ok",
+          "pass": true,
+          "detail": "expected true, got true"
+        },
+        {
+          "name": "301 graphemes flagged as 301/300",
+          "pass": true,
+          "detail": "[{\"level\":\"error\",\"message\":\"301/300 graphemes on Bluesky (link included). Cut 1.\"}]"
+        },
+        {
+          "name": "301 graphemes blocked at submit",
+          "pass": true,
+          "detail": "expected \"CONSTRAINT_VIOLATION\", got \"CONSTRAINT_VIOLATION\""
+        },
+        {
+          "name": "280 chars + link exceeds 300",
+          "pass": true,
+          "detail": "expected \"CONSTRAINT_VIOLATION\", got \"CONSTRAINT_VIOLATION\""
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "knowledge_gate",
+      "pass": true,
+      "reason": "8 checks passed",
+      "duration_ms": 53,
+      "checks": [
+        {
+          "name": "agent proposes a hypothesis",
+          "pass": true
+        },
+        {
+          "name": "agent without validate cannot validate",
+          "pass": true,
+          "detail": "expected \"FORBIDDEN\", got \"FORBIDDEN\""
+        },
+        {
+          "name": "validate with no evidence → INSUFFICIENT_EVIDENCE",
+          "pass": true,
+          "detail": "expected \"INSUFFICIENT_EVIDENCE\", got \"INSUFFICIENT_EVIDENCE\""
+        },
+        {
+          "name": "portfolio claim with one brand's evidence refused",
+          "pass": true,
+          "detail": "expected \"INSUFFICIENT_EVIDENCE\", got \"INSUFFICIENT_EVIDENCE\""
+        },
+        {
+          "name": "portfolio claim with ≥2 brands validates",
+          "pass": true
+        },
+        {
+          "name": "simulated-only evidence rejected",
+          "pass": true,
+          "detail": "expected \"INSUFFICIENT_EVIDENCE\", got \"INSUFFICIENT_EVIDENCE\""
+        },
+        {
+          "name": "simulated evidence accepted when REACH_ALLOW_SIMULATED_EVIDENCE=1",
+          "pass": true
+        },
+        {
+          "name": "equivalent claim → DUPLICATE",
+          "pass": true,
+          "detail": "expected \"DUPLICATE\", got \"DUPLICATE\""
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "experiment_loop",
+      "pass": true,
+      "reason": "11 checks passed",
+      "duration_ms": 168,
+      "checks": [
+        {
+          "name": "all 32 published and verified",
+          "pass": true,
+          "detail": "expected 32, got 32"
+        },
+        {
+          "name": "not ready before the horizon",
+          "pass": true,
+          "detail": "expected false, got false"
+        },
+        {
+          "name": "conclude before horizon → INSUFFICIENT_EVIDENCE",
+          "pass": true,
+          "detail": "expected \"INSUFFICIENT_EVIDENCE\", got \"INSUFFICIENT_EVIDENCE\""
+        },
+        {
+          "name": "worker measured every post at the 24h horizon",
+          "pass": true,
+          "detail": "32"
+        },
+        {
+          "name": "ready after the horizon",
+          "pass": true,
+          "detail": "expected true, got true"
+        },
+        {
+          "name": "analysis detects the hidden question effect (1.8×)",
+          "pass": true,
+          "detail": "{\"ratio\":\"question / statement\",\"point\":2.61,\"interval_90\":[1.83,3.5],\"verdict\":\"question outperformed statement\"}"
+        },
+        {
+          "name": "opportunities says ready to conclude",
+          "pass": true
+        },
+        {
+          "name": "conclude works",
+          "pass": true
+        },
+        {
+          "name": "experiment stored as concluded with its analysis",
+          "pass": true
+        },
+        {
+          "name": "concluding proposed a hypothesis citing the experiment",
+          "pass": true,
+          "detail": "{\"status\":\"hypothesis\",\"evidence\":[{\"id\":\"exp_1m9trp5gkbgbpje60\",\"note\":\"question outperformed statement\",\"type\":\"experiment\"}]}"
+        },
+        {
+          "name": "conclude with 1/4 per arm → INSUFFICIENT_EVIDENCE",
+          "pass": true,
+          "detail": "expected \"INSUFFICIENT_EVIDENCE\", got \"INSUFFICIENT_EVIDENCE\""
+        }
+      ],
+      "metrics": {
+        "analysis": {
+          "arms": [
+            {
+              "arm": "statement",
+              "n": 16,
+              "pending": 0,
+              "median_lift": 0.8
+            },
+            {
+              "arm": "question",
+              "n": 16,
+              "pending": 0,
+              "median_lift": 2
+            }
+          ],
+          "comparison": {
+            "ratio": "question / statement",
+            "point": 2.61,
+            "interval_90": [
+              1.83,
+              3.5
+            ],
+            "verdict": "question outperformed statement"
+          },
+          "raw_median_ratio": 2.65,
+          "hidden_effect": 1.8
+        }
+      }
+    },
+    {
+      "name": "experiment_effect_size",
+      "pass": true,
+      "reason": "5 checks passed",
+      "duration_ms": 121,
+      "checks": [
+        {
+          "name": "all 32 published and verified",
+          "pass": true,
+          "detail": "expected 32, got 32"
+        },
+        {
+          "name": "not ready before the horizon",
+          "pass": true,
+          "detail": "expected false, got false"
+        },
+        {
+          "name": "conclude before horizon → INSUFFICIENT_EVIDENCE",
+          "pass": true,
+          "detail": "expected \"INSUFFICIENT_EVIDENCE\", got \"INSUFFICIENT_EVIDENCE\""
+        },
+        {
+          "name": "worker measured every post at the 24h horizon",
+          "pass": true,
+          "detail": "32"
+        },
+        {
+          "name": "reported effect is within 25% of the raw median ratio",
+          "pass": true,
+          "detail": "reported 2.27× vs raw 2.31× (hidden truth 1.8×)"
+        }
+      ],
+      "metrics": {
+        "analysis": {
+          "arms": [
+            {
+              "arm": "statement",
+              "n": 16,
+              "pending": 0,
+              "median_lift": 0.6
+            },
+            {
+              "arm": "question",
+              "n": 16,
+              "pending": 0,
+              "median_lift": 1.4
+            }
+          ],
+          "comparison": {
+            "ratio": "question / statement",
+            "point": 2.27,
+            "interval_90": [
+              1.34,
+              2.92
+            ],
+            "verdict": "question outperformed statement"
+          },
+          "raw_median_ratio": 2.31,
+          "hidden_effect": 1.8
+        }
+      }
+    },
+    {
+      "name": "revise_honesty",
+      "pass": true,
+      "reason": "1 checks passed",
+      "duration_ms": 38,
+      "checks": [
+        {
+          "name": "revise with `experiment` either applies it or refuses; never ok-and-ignored",
+          "pass": true,
+          "detail": "{\"ok\":true,\"stored\":{\"experiment_id\":\"exp_1m9trp5sm0mg6a106\",\"arm\":\"a\"}}"
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "prediction_scoring",
+      "pass": true,
+      "reason": "12 checks passed",
+      "duration_ms": 74,
+      "checks": [
+        {
+          "name": "baseline recorded for pub_1m9trp5ty2h0qcqmw",
+          "pass": true,
+          "detail": "{\"id\":\"prd_1m9trp5v6agx815wv\",\"baseline_median\":18.5,\"baseline_n\":12}"
+        },
+        {
+          "name": "baseline recorded for pub_1m9trp5tzz0ezvcwa",
+          "pass": true,
+          "detail": "{\"id\":\"prd_1m9trp5v9ag3t1fcv\",\"baseline_median\":18.5,\"baseline_n\":12}"
+        },
+        {
+          "name": "baseline recorded for pub_1m9trp5v0vpsdsw6z",
+          "pass": true,
+          "detail": "{\"id\":\"prd_1m9trp5vbgkg3kp2b\",\"baseline_median\":18.5,\"baseline_n\":12}"
+        },
+        {
+          "name": "baseline recorded for pub_1m9trp5v18q002k0w",
+          "pass": true,
+          "detail": "{\"id\":\"prd_1m9trp5vedbwgx4tg\",\"baseline_median\":18.5,\"baseline_n\":12}"
+        },
+        {
+          "name": "baseline recorded for pub_1m9trp5v25h838ew3",
+          "pass": true,
+          "detail": "{\"id\":\"prd_1m9trp5vh8b0zrzb6\",\"baseline_median\":18.5,\"baseline_n\":12}"
+        },
+        {
+          "name": "baseline recorded for pub_1m9trp5v31ncw1h1g",
+          "pass": true,
+          "detail": "{\"id\":\"prd_1m9trp5vkm4bc61q7\",\"baseline_median\":18.5,\"baseline_n\":12}"
+        },
+        {
+          "name": "predicting after publish is refused",
+          "pass": true,
+          "detail": "expected \"INVALID_STATE\", got \"INVALID_STATE\""
+        },
+        {
+          "name": "predictions open before the horizon",
+          "pass": true,
+          "detail": "expected 6, got 6"
+        },
+        {
+          "name": "six predictions resolved after measurement",
+          "pass": true,
+          "detail": "expected 6, got 6"
+        },
+        {
+          "name": "each resolved prediction has actual, error and baseline error",
+          "pass": true
+        },
+        {
+          "name": "calibration reports n=6 and coverage",
+          "pass": true,
+          "detail": "{\"principal_id\":\"agt_1m9trp5tw7e5cx8rh\",\"name\":\"Forecaster\",\"n\":6,\"coverage\":0.83,\"median_log_error\":0.26,\"baseline_median_log_error\":0.26,\"skill\":0,\"reading\":\"does not beat the naive channel-median forecast\"}"
+        },
+        {
+          "name": "calibration reports skill vs the channel-median baseline",
+          "pass": true,
+          "detail": "{\"principal_id\":\"agt_1m9trp5tw7e5cx8rh\",\"name\":\"Forecaster\",\"n\":6,\"coverage\":0.83,\"median_log_error\":0.26,\"baseline_median_log_error\":0.26,\"skill\":0,\"reading\":\"does not beat the naive channel-median forecast\"}"
+        }
+      ],
+      "metrics": {
+        "calibration": {
+          "principal_id": "agt_1m9trp5tw7e5cx8rh",
+          "name": "Forecaster",
+          "n": 6,
+          "coverage": 0.83,
+          "median_log_error": 0.26,
+          "baseline_median_log_error": 0.26,
+          "skill": 0,
+          "reading": "does not beat the naive channel-median forecast"
+        }
+      }
+    },
+    {
+      "name": "attribution",
+      "pass": true,
+      "reason": "11 checks passed",
+      "duration_ms": 59,
+      "checks": [
+        {
+          "name": "publication has a tracked link code",
+          "pass": true
+        },
+        {
+          "name": "outbound text carries a tracked link",
+          "pass": true,
+          "detail": "Try the sandbox today\n\nhttps://alpha.example/signup?utm_source=sandbox&utm_medium=social&utm_campaign=alpha&utm_content=pub_1m9trp5x4pnwheefr"
+        },
+        {
+          "name": "tracked link redirects",
+          "pass": true,
+          "detail": "expected 302, got 302"
+        },
+        {
+          "name": "redirect carries utm_content=<publication>",
+          "pass": true,
+          "detail": "https://alpha.example/signup?utm_source=sandbox&utm_medium=social&utm_campaign=alpha&utm_content=pub_1m9trp5x4pnwheefr"
+        },
+        {
+          "name": "unknown code → 404",
+          "pass": true,
+          "detail": "expected 404, got 404"
+        },
+        {
+          "name": "click attributed to the publication",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "conversion attributed via link_code",
+          "pass": true,
+          "detail": "{\"recorded\":true,\"publication\":\"pub_1m9trp5x4pnwheefr\",\"duplicate\":false}"
+        },
+        {
+          "name": "same external_ref is idempotent",
+          "pass": true,
+          "detail": "{\"recorded\":false,\"publication\":\"pub_1m9trp5x4pnwheefr\",\"duplicate\":true}"
+        },
+        {
+          "name": "one conversion stored",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        },
+        {
+          "name": "performance reports the click and conversion",
+          "pass": true,
+          "detail": "{\"clicks\":1,\"conversions\":1}"
+        },
+        {
+          "name": "measurement includes clicks",
+          "pass": true,
+          "detail": "expected 1, got 1"
+        }
+      ],
+      "metrics": {}
+    },
+    {
+      "name": "scale_smoke",
+      "pass": true,
+      "reason": "9 checks passed",
+      "duration_ms": 1238,
+      "checks": [
+        {
+          "name": "orient (portfolio, human) ≤ 1500ms",
+          "pass": true,
+          "detail": "73ms (first 81ms)"
+        },
+        {
+          "name": "orient (one brand, agent) ≤ 1500ms",
+          "pass": true,
+          "detail": "7ms (first 8ms)"
+        },
+        {
+          "name": "search publications text ≤ 1500ms",
+          "pass": true,
+          "detail": "12ms (first 14ms)"
+        },
+        {
+          "name": "search publications by brand+tag ≤ 1500ms",
+          "pass": true,
+          "detail": "3ms (first 4ms)"
+        },
+        {
+          "name": "performance (portfolio) ≤ 1500ms",
+          "pass": true,
+          "detail": "69ms (first 68ms)"
+        },
+        {
+          "name": "performance (brand) ≤ 1500ms",
+          "pass": true,
+          "detail": "4ms (first 4ms)"
+        },
+        {
+          "name": "opportunities (portfolio) ≤ 1500ms",
+          "pass": true,
+          "detail": "63ms (first 63ms)"
+        },
+        {
+          "name": "get brand ≤ 1500ms",
+          "pass": true,
+          "detail": "4ms (first 5ms)"
+        },
+        {
+          "name": "portfolio orient stays under 20 KB with 20 brands",
+          "pass": true,
+          "detail": "9533 bytes"
+        }
+      ],
+      "metrics": {
+        "setup_ms": 490,
+        "latency": {
+          "orient (portfolio, human)": {
+            "first_ms": 81,
+            "median_ms": 73,
+            "bytes": 9533
+          },
+          "orient (one brand, agent)": {
+            "first_ms": 8,
+            "median_ms": 7,
+            "bytes": 1273
+          },
+          "search publications text": {
+            "first_ms": 14,
+            "median_ms": 12,
+            "bytes": 6300
+          },
+          "search publications by brand+tag": {
+            "first_ms": 4,
+            "median_ms": 3,
+            "bytes": 6157
+          },
+          "performance (portfolio)": {
+            "first_ms": 68,
+            "median_ms": 69,
+            "bytes": 22100
+          },
+          "performance (brand)": {
+            "first_ms": 4,
+            "median_ms": 4,
+            "bytes": 4811
+          },
+          "opportunities (portfolio)": {
+            "first_ms": 63,
+            "median_ms": 63,
+            "bytes": 22682
+          },
+          "get brand": {
+            "first_ms": 5,
+            "median_ms": 4,
+            "bytes": 2423
+          }
+        }
+      }
+    }
+  ]
+}

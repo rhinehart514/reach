@@ -230,3 +230,6 @@ create table if not exists sandbox_posts (
   created_at  timestamptz not null default now(),
   deleted_at  timestamptz
 );
+
+-- Findings a publication relies on: what the author believed would make it work.
+alter table publications add column if not exists basis text[] not null default '{}';

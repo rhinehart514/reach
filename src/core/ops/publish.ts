@@ -28,6 +28,7 @@ export const draft = defineOp({
     intent: z.string().max(1000).optional().describe("Why this exists: the outcome it is meant to produce"),
     tags: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,40}$/)).max(12).optional().describe("Topic/format tags used for learning, lowercase-kebab"),
     experiment: z.object({ id: z.string(), arm: z.string() }).optional(),
+    basis: z.array(z.string()).max(10).optional().describe("Claim ids this post relies on (findings or hypotheses), shown to reviewers"),
     allow_duplicate: z.boolean().default(false),
   }),
   async run(ctx, i) {
@@ -38,13 +39,8 @@ export const draft = defineOp({
     ctx.require("draft", i.brand);
     ctx.brand = i.brand;
     const brand = await getBrand(sql, i.brand);
-    if (i.experiment) {
-      const [e] = await sql`select brand_id, arms, status from experiments where id = ${i.experiment.id}`;
-      if (!e || e.brand_id !== i.brand) throw new ReachError("NOT_FOUND", `No experiment '${i.experiment.id}' on ${i.brand}.`);
-      if (e.status !== "running") throw new ReachError("INVALID_STATE", `Experiment ${i.experiment.id} is ${e.status}.`);
-      if (!(e.arms as string[]).includes(i.experiment.arm))
-        throw new ReachError("INVALID_INPUT", `Arm '${i.experiment.arm}' is not one of ${(e.arms as string[]).join(", ")}.`);
-    }
+    if (i.experiment) await checkExperiment(ctx, i.brand, i.experiment);
+    if (i.basis?.length) await checkBasis(ctx, i.basis);
     const family = newId("fam");
     const out = [];
     for (const channelId of [...new Set(i.channels)]) {
@@ -67,9 +63,9 @@ export const draft = defineOp({
           );
       }
       const id = newId("pub");
-      await sql`insert into publications (id, brand_id, channel_id, family_id, state, body, media, link_url, link_code, intent, tags, experiment_id, arm, created_by)
+      await sql`insert into publications (id, brand_id, channel_id, family_id, state, body, media, link_url, link_code, intent, tags, experiment_id, arm, basis, created_by)
         values (${id}, ${i.brand}, ${channelId}, ${family}, 'draft', ${body}, ${sql.json((i.media ?? []) as never)}, ${i.link_url ?? null},
-                ${i.link_url ? shortCode() : null}, ${i.intent ?? null}, ${i.tags ?? []}, ${i.experiment?.id ?? null}, ${i.experiment?.arm ?? null}, ${ctx.principal.id})`;
+                ${i.link_url ? shortCode() : null}, ${i.intent ?? null}, ${i.tags ?? []}, ${i.experiment?.id ?? null}, ${i.experiment?.arm ?? null}, ${i.basis ?? []}, ${ctx.principal.id})`;
       await sql`insert into events (principal_id, op, brand_id, subject, outcome, summary, data)
         values (${ctx.principal.id}, 'draft', ${i.brand}, ${id}, 'ok', ${`Drafted for ${ch.platform}:${ch.handle}`}, ${sql.json({ family } as never)})`;
       out.push({ id, channel: `${ch.platform}:${ch.handle}`, state: "draft", issues: contentIssues(brand, ch, { body, link_url: i.link_url, media: i.media }) });
@@ -80,7 +76,34 @@ export const draft = defineOp({
   describe: (i, o) => ("family_id" in o ? `Drafted ${o.publications.length} publication(s) for ${i.brand}` : `Revised ${i.id}`),
 });
 
-async function revise(ctx: Ctx, id: string, i: { body?: string; link_url?: string | null; media?: { uri: string; alt?: string }[]; intent?: string; tags?: string[] }) {
+async function checkExperiment(ctx: Ctx, brand: string, x: { id: string; arm: string }) {
+  const [e] = await ctx.sql`select brand_id, arms, status from experiments where id = ${x.id}`;
+  if (!e || e.brand_id !== brand) throw new ReachError("NOT_FOUND", `No experiment '${x.id}' on ${brand}.`);
+  if (e.status !== "running") throw new ReachError("INVALID_STATE", `Experiment ${x.id} is ${e.status}.`);
+  if (!(e.arms as string[]).includes(x.arm)) throw new ReachError("INVALID_INPUT", `Arm '${x.arm}' is not one of ${(e.arms as string[]).join(", ")}.`);
+}
+
+async function checkBasis(ctx: Ctx, basis: string[]) {
+  const found = await ctx.sql`select id from claims where id = any(${basis}) and status not in ('refuted','retired')`;
+  const missing = basis.filter((b) => !found.some((f) => f.id === b));
+  if (missing.length) throw new ReachError("NOT_FOUND", `Unknown or retired claims in basis: ${missing.join(", ")}.`, ["Cite live claim ids from `search` {kind:'claims'}."]);
+}
+
+type ReviseInput = {
+  body?: string;
+  link_url?: string | null;
+  media?: { uri: string; alt?: string }[];
+  intent?: string;
+  tags?: string[];
+  experiment?: { id: string; arm: string };
+  basis?: string[];
+  brand?: string;
+  channels?: string[];
+  overrides?: unknown;
+  scheduled_for?: unknown;
+};
+
+async function revise(ctx: Ctx, id: string, i: ReviseInput) {
   const { sql } = ctx;
   const p = await getPub(sql, id, true);
   ctx.require("draft", p.brand_id);
@@ -90,32 +113,48 @@ async function revise(ctx: Ctx, id: string, i: { body?: string; link_url?: strin
     throw new ReachError("INVALID_STATE", `Cannot revise a ${p.state} publication.`, [
       p.state === "scheduled" ? "Cancel it with transition {action:'cancel'}, then draft again." : "Draft a new publication instead.",
     ]);
+  // Never accept a field and quietly drop it: an agent would report work that did not happen.
+  const ignored = (["brand", "channels", "overrides", "scheduled_for"] as const).filter((k) => i[k] !== undefined);
+  if (ignored.length)
+    throw new ReachError("INVALID_INPUT", `Revising cannot change ${ignored.join(", ")}.`, [
+      "Cancel this publication and draft a new one for a different brand or channel; schedule with transition {action:'reschedule'}.",
+    ]);
+  if (i.experiment) await checkExperiment(ctx, p.brand_id, i.experiment);
+  if (i.basis?.length) await checkBasis(ctx, i.basis);
   const next = {
     body: i.body ?? p.body,
     link_url: i.link_url === undefined ? p.link_url : i.link_url,
     media: i.media ?? p.media,
     intent: i.intent ?? p.intent,
     tags: i.tags ?? p.tags,
+    experiment_id: i.experiment?.id ?? p.experiment_id,
+    arm: i.experiment?.arm ?? p.arm,
+    basis: i.basis ?? p.basis,
   };
-  ctx.facts.previous = { body: p.body, link_url: p.link_url, tags: p.tags, revision: p.revision };
+  const changed =
+    next.body !== p.body || next.link_url !== p.link_url || JSON.stringify(next.media) !== JSON.stringify(p.media) || next.intent !== p.intent ||
+    JSON.stringify(next.tags) !== JSON.stringify(p.tags) || next.experiment_id !== p.experiment_id || next.arm !== p.arm || JSON.stringify(next.basis) !== JSON.stringify(p.basis);
+  if (!changed) return { id, state: p.state, revision: p.revision, changed: false, issues: contentIssues(await getBrand(sql, p.brand_id), await getChannel(sql, p.channel_id), next) };
+  ctx.facts.previous = { body: p.body, link_url: p.link_url, tags: p.tags, experiment_id: p.experiment_id, arm: p.arm, revision: p.revision };
   await sql`update publications set body = ${next.body}, link_url = ${next.link_url}, media = ${sql.json(next.media as never)},
-    intent = ${next.intent}, tags = ${next.tags}, revision = revision + 1, updated_at = now(),
+    intent = ${next.intent}, tags = ${next.tags}, experiment_id = ${next.experiment_id}, arm = ${next.arm}, basis = ${next.basis},
+    revision = revision + 1, updated_at = now(),
     link_code = ${next.link_url ? (p.link_code ?? shortCode()) : null}
     where id = ${id}`;
   const brand = await getBrand(sql, p.brand_id);
   const ch = await getChannel(sql, p.channel_id);
-  return { id, state: p.state, revision: p.revision + 1, issues: contentIssues(brand, ch, next) };
+  return { id, state: p.state, revision: p.revision + 1, changed: true, experiment: next.experiment_id ? { id: next.experiment_id, arm: next.arm } : null, issues: contentIssues(brand, ch, next) };
 }
 
 export const transition = defineOp({
   name: "transition",
   summary:
-    "Move a publication through its lifecycle. submit: request publishing at `at` (default now) — goes to the schedule if you have autonomy and brand policy allows, otherwise waits for human approval. approve / reject (needs 'approve'; pass `revision` to guard against approving content that changed). cancel: stop anything not yet published. retry: re-queue a failed publication. reschedule: change the time. remove: delete a published post from the platform.",
+    "Move a publication through its lifecycle. submit: request publishing at `at` (default now) — goes to the schedule if you have autonomy and brand policy allows, otherwise waits for human approval. approve / reject (needs 'approve'; pass `revision` to guard against approving content that changed). recall: take an approved, scheduled publication back to approval (the undo for approve). cancel: stop anything not yet published. retry: re-queue a failed publication. reschedule: change the time. remove: delete a published post from the platform.",
   input: z.object({
     id: z.string(),
-    action: z.enum(["submit", "approve", "reject", "cancel", "retry", "reschedule", "remove"]),
+    action: z.enum(["submit", "approve", "reject", "recall", "cancel", "retry", "reschedule", "remove"]),
     at: z.string().datetime({ offset: true }).optional().describe("ISO time for submit/reschedule"),
-    revision: z.number().int().optional(),
+    revision: z.number().int().optional().describe("Required for approve: the revision you reviewed. Approval is refused if the content changed since."),
     reason: z.string().max(1000).optional(),
   }),
   async run(ctx, i) {
@@ -155,12 +194,16 @@ export const transition = defineOp({
       case "approve": {
         ctx.require("approve", p.brand_id);
         bad(["pending_approval"]);
-        if (i.revision !== undefined && i.revision !== p.revision)
+        if (p.created_by === ctx.principal.id && ctx.principal.kind === "agent")
+          throw new ReachError("FORBIDDEN", "Agents cannot approve their own publications.", ["A human or a different principal must approve."]);
+        if (i.revision === undefined)
+          throw new ReachError("INVALID_INPUT", "Approving needs the revision you reviewed, so content edited after review cannot slip through.", [
+            `Read it with get {id:'${p.id}'} and approve with revision ${p.revision}.`,
+          ]);
+        if (i.revision !== p.revision)
           throw new ReachError("CONFLICT", `Content changed: you approved revision ${i.revision}, current is ${p.revision}.`, [
             `Review the current content with get {id:'${p.id}'} and approve revision ${p.revision}.`,
           ]);
-        if (p.created_by === ctx.principal.id && ctx.principal.kind === "agent")
-          throw new ReachError("FORBIDDEN", "Agents cannot approve their own publications.", ["A human or a different principal must approve."]);
         const when = at ?? p.scheduled_for;
         await assertPublishable(ctx, p, when);
         await sql`update publications set state = 'scheduled', scheduled_for = ${when}, approved_by = ${ctx.principal.id}, updated_at = now() where id = ${p.id}`;
@@ -172,6 +215,12 @@ export const transition = defineOp({
         await sql`update publications set state = 'draft', updated_at = now() where id = ${p.id}`;
         ctx.facts.reason = i.reason;
         return { id: p.id, state: "draft", reason: i.reason ?? null };
+      }
+      case "recall": {
+        ctx.require("approve", p.brand_id);
+        bad(["scheduled"]);
+        await sql`update publications set state = 'pending_approval', approved_by = null, updated_at = now() where id = ${p.id}`;
+        return { id: p.id, state: "pending_approval" };
       }
       case "cancel": {
         if (!ctx.can("approve", p.brand_id)) ctx.require("publish", p.brand_id);

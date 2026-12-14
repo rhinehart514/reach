@@ -91,7 +91,7 @@ async function analyzeExperiment(ctx: Ctx, e: { id: string; brand_id: string; ar
     const base = perf.channelMedian.get(r.channel_id) ?? 0;
     values[r.arm]?.push(round((metricValue(r.metrics, e.metric) + 1) / (base + 1), 3));
   }
-  const cmp = compareArms(values);
+  const cmp = compareArms(values, 7, 0);
   return {
     id: e.id,
     unit: "lift = (metric + 1) / (channel median + 1)",
@@ -241,13 +241,14 @@ export const performance = defineOp({
       scope: { brand: i.brand ?? "portfolio", channel: i.channel ?? null, days: i.days },
       real: real.length ? pick(analyse(real, i.metric)) : null,
       simulated: sim.length ? pick(analyse(sim, i.metric)) : null,
-      calibration: await calibration(ctx.sql, { brand: i.brand }),
+      calibration: await calibration(ctx.sql, { brand: i.brand, brands: ctx.readableBrands() }),
     };
   },
 });
 
 export interface Opportunity {
   kind: string;
+  simulated?: boolean;
   priority: "high" | "medium" | "low";
   brand: string | null;
   subject: string | null;
@@ -328,14 +329,14 @@ export async function opportunitiesFor(ctx: Ctx, f: { brand: string | null }): P
   for (const [brand, rs] of byBrand) {
     const sim = rs.every((r) => r.platform === "sandbox");
     const a = analyse(rs);
-    const label = sim ? " [simulated]" : "";
     for (const t of a.tags.filter((t) => t.median_lift >= 1.3 && t.share_of_recent < 0.15 && t.n >= 3).slice(0, 2))
       out.push({
         kind: "underused",
         priority: "medium",
         brand,
         subject: null,
-        title: `"${t.key}" outperforms but is rarely used${label}`,
+        simulated: sim,
+        title: `"${t.key}" outperforms but is rarely used`,
         evidence: `median lift ${t.median_lift}× over n=${t.n}; ${Math.round(t.share_of_recent * 100)}% of the last 20 posts`,
         action: `draft more "${t.key}" content, or test it with an experiment`,
       });
@@ -345,7 +346,8 @@ export async function opportunitiesFor(ctx: Ctx, f: { brand: string | null }): P
         priority: "medium",
         brand,
         subject: fz.channel_id,
-        title: `"${fz.tag}" is wearing out${label}`,
+        simulated: sim,
+        title: `"${fz.tag}" is wearing out`,
         evidence: `lift fell ${fz.first_half_lift}× → ${fz.second_half_lift}× across ${fz.n} uses (rho ${fz.rho})`,
         action: `rest "${fz.tag}" or change its angle; consider claim {action:'propose', status:'observation'}`,
       });

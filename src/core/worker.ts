@@ -90,17 +90,25 @@ export async function tick(opts: { limit?: number } = {}) {
     }
   }
 
-  // Verify: read every published post back from the platform.
-  const unverified = await sql<(PubRow & { platform: string; handle: string; settings: Record<string, unknown>; credentials: string | null })[]>`
-    select p.*, c.platform, c.handle, c.settings, c.credentials from publications p join channels c on c.id = p.channel_id
-    where p.state = 'published' and p.external_id is not null limit 50`;
+  // Verify: read every published post back from the platform. Claim rows with a short lease first so
+  // two workers running at once never verify (and measure) the same post twice.
+  const toVerify = await sql<{ id: string }[]>`
+    update publications set lease_until = now() + interval '2 minutes'
+    where id in (select id from publications where state = 'published' and external_id is not null
+                   and (lease_until is null or lease_until < now()) limit 50 for update skip locked)
+    returning id`;
+  const unverified = toVerify.length
+    ? await sql<(PubRow & { platform: string; handle: string; settings: Record<string, unknown>; credentials: string | null })[]>`
+        select p.*, c.platform, c.handle, c.settings, c.credentials from publications p join channels c on c.id = p.channel_id
+        where p.id = any(${toVerify.map((c) => c.id)})`
+    : [];
   for (const p of unverified) {
     const adapter = adapterFor(p.platform)!;
     try {
       const f = await adapter.fetch(channelCtx(p), p.external_id!);
       const expected = outboundText(p, p.platform);
       if (f.exists && (!f.text || sameText(expected, f.text))) {
-        await sql`update publications set state = 'verified', updated_at = now() where id = ${p.id}`;
+        await sql`update publications set state = 'verified', lease_until = null, updated_at = now() where id = ${p.id}`;
         await recordMeasurement(p.id, p.published_at!, f.metrics, p.platform);
         await log("verify", p.brand_id, p.id, "ok", `Verified on ${p.platform}: post exists and text matches`, { external_id: p.external_id });
         report.verified.push(p.id);
